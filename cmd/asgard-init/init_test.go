@@ -353,6 +353,13 @@ func TestGenerateDeployment(t *testing.T) {
 	assert.Contains(t, string(gitignoreContent), "runners/*/home/")
 	assert.Contains(t, string(gitignoreContent), "runners/*/accounts/")
 	assert.Contains(t, string(gitignoreContent), "gcp-sa.json")
+	assert.Contains(t, string(gitignoreContent), "tls/ca.srl")
+	assert.Contains(t, string(gitignoreContent), "config/ca/ca.key")
+	assert.Contains(t, string(gitignoreContent), "config/master.key")
+	assert.Contains(t, string(gitignoreContent), "backend/asgard/config/master.key")
+	assert.Contains(t, string(gitignoreContent), "data/")
+	assert.Contains(t, string(gitignoreContent), "session-data/")
+	assert.Contains(t, string(gitignoreContent), "backend/asgard/agents-cache/")
 	assert.NotContains(t, string(gitignoreContent), ".credentials.json")
 
 	// Verify .sops.yaml contains antigravity-oauth-token in path_regex and credentials rule precedes generic rule
