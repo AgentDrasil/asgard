@@ -67,6 +67,8 @@ var (
 type (
 	// Request describes one agent run.
 	Request            = agent.Request
+	AutoCompactConfig  = agent.AutoCompactConfig
+	CompactionInfo     = agent.CompactionInfo
 	TurnSummary        = agent.TurnSummary
 	FinishTurnAction   = agent.FinishTurnAction
 	FinishTurnDecision = agent.FinishTurnDecision

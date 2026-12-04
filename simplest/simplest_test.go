@@ -3,8 +3,11 @@ package simplest_test
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -110,4 +113,99 @@ func TestSetClientUserAgent_PublicSurface(t *testing.T) {
 		}
 	}
 	require.Equal(t, "test-agent/1", gotUA)
+}
+
+// TestAutoCompact_PublicSurface locks the public AutoCompact surface:
+// an embedder can configure AutoCompact and receive CompactionInfo through
+// the facade without importing internal/agent.
+func TestAutoCompact_PublicSurface(t *testing.T) {
+	t.Parallel()
+
+	var (
+		mu          sync.Mutex
+		requestBody string
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(r.Body)
+		if err == nil {
+			mu.Lock()
+			requestBody = string(b)
+			mu.Unlock()
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprintf(w, "data: %s\r\n\r\n", `{"id":"c1","model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"Done"}}]}`)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		_, _ = fmt.Fprintf(w, "data: %s\r\n\r\n", `{"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`)
+		_, _ = fmt.Fprintf(w, "data: %s\r\n\r\n", "[DONE]")
+	}))
+	t.Cleanup(srv.Close)
+
+	p := simplest.NewOpenAICompat("sk-test")
+	m := &simplest.Model{
+		ID: "m", Name: "M", API: simplest.APIOpenAICompat, Provider: "p",
+		BaseURL: srv.URL, ContextWindow: 100, MaxTokens: 32,
+		Cost: simplest.ModelCost{ModelCostRates: simplest.ModelCostRates{Input: 1, Output: 1}},
+	}
+
+	var summarized bool
+	var compactedInfo *simplest.CompactionInfo
+	req := simplest.Request{
+		Model:    m,
+		Provider: p,
+		Messages: []simplest.Message{
+			&simplest.UserMessage{Content: simplest.TextOnly(strings.Repeat("old ", 80)), Timestamp: 1},
+			&simplest.AssistantMessage{
+				Content:    []simplest.AssistantContent{simplest.TextContent{Type: simplest.TypeText, Text: strings.Repeat("reply ", 40)}},
+				StopReason: simplest.StopStop,
+				Timestamp:  2,
+			},
+			&simplest.UserMessage{Content: simplest.TextOnly(strings.Repeat("latest ", 10)), Timestamp: 3},
+		},
+		AutoCompact: &simplest.AutoCompactConfig{
+			ReserveTokens:    50,
+			KeepRecentTokens: 10,
+			Summarize: func(ctx context.Context, msgs []simplest.Message) (string, error) {
+				summarized = true
+				return "compacted summary", nil
+			},
+			OnCompacted: func(info simplest.CompactionInfo) error {
+				compactedInfo = &info
+				return nil
+			},
+		},
+	}
+
+	var (
+		gotAgentEnd   bool
+		finalMessages []simplest.Message
+	)
+	for ev := range simplest.Run(context.Background(), req) {
+		if ev.Kind == simplest.AgentEnd {
+			gotAgentEnd = true
+			finalMessages = ev.Messages
+		}
+	}
+
+	require.True(t, gotAgentEnd)
+	require.NotEmpty(t, finalMessages)
+	lastMsg, ok := finalMessages[len(finalMessages)-1].(*simplest.AssistantMessage)
+	require.True(t, ok)
+	assert.Equal(t, simplest.StopStop, lastMsg.StopReason)
+
+	assert.True(t, summarized)
+	require.NotNil(t, compactedInfo)
+	assert.Equal(t, "compacted summary", compactedInfo.Summary)
+	assert.Len(t, compactedInfo.Kept, 1)
+	assert.Len(t, compactedInfo.SummaryInput, 2)
+	assert.Greater(t, compactedInfo.TokensBefore, int64(0))
+
+	mu.Lock()
+	body := requestBody
+	mu.Unlock()
+	assert.Contains(t, body, "compacted summary")
+	assert.Contains(t, body, "latest ")
+	assert.NotContains(t, body, "old ")
+	assert.NotContains(t, body, "reply ")
 }
