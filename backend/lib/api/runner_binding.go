@@ -245,7 +245,7 @@ func (s *Server) unparkQueue(chatID string) {
 	if _, was := s.queueParks.LoadAndDelete(chatID); was && s.repo != nil && s.eventHub != nil {
 		// A parked queue counted as finished; restarting it makes the chat
 		// live again.
-		go s.publishSubagentState(chatID)
+		s.goBg(func() { s.publishSubagentState(chatID) })
 	}
 }
 

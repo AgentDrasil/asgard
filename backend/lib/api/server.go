@@ -55,6 +55,7 @@ type Server struct {
 	ctx                 context.Context
 	cancel              context.CancelFunc
 	resumeWG            sync.WaitGroup      // in-flight tryResumeWorkflow goroutines (tests wait on it before removing temp dirs)
+	bgWG                sync.WaitGroup      // in-flight background execution/release goroutines (tests wait on it before removing temp dirs)
 	spawnMu             sync.Mutex          // serialises the child-count check and start of a subagent spawn
 	pushRetryDelays     []time.Duration     // overrides defaultPushRetryDelays (tests)
 	subagentSig         subagentSignals     // subagent wait, waiting marks and finish pushes
@@ -852,6 +853,16 @@ func (s *Server) BroadcastSessionEvent(ev SessionEvent) {
 		return
 	}
 	s.eventHub.Broadcast(ev)
+}
+
+// goBg runs fn in a background goroutine tracked by bgWG so callers (and test
+// teardowns) can wait for in-flight async work to finish before cleaning up.
+func (s *Server) goBg(fn func()) {
+	s.bgWG.Add(1)
+	go func() {
+		defer s.bgWG.Done()
+		fn()
+	}()
 }
 
 func (s *Server) isSessionRunning(sess *dbmodels.Session) bool {

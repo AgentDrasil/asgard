@@ -282,7 +282,7 @@ func (g *subagentSignals) initLocked() {
 // marks that could not be cleared are retried. It never blocks the lock.
 func (g *subagentSignals) locksChanged(s *Server) {
 	if g.pending.Load() > 0 {
-		go s.retryWaitMarkClears()
+		s.goBg(s.retryWaitMarkClears)
 	}
 }
 
@@ -473,14 +473,14 @@ func (s *Server) onExecutionReleasedAt(chatID string, epoch uint64) {
 	// into the still-held process; releasing first would end it).
 	s.forgetHold(chatID)
 	if parentChat != "" {
-		go func() {
+		s.goBg(func() {
 			if push {
 				s.pushSubagentFinished(chatID)
 			}
 			s.syncHold(parentChat)
-		}()
+		})
 	} else if push {
-		go s.pushSubagentFinished(chatID)
+		s.goBg(func() { s.pushSubagentFinished(chatID) })
 	}
 }
 

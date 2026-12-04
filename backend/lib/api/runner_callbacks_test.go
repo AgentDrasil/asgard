@@ -105,7 +105,6 @@ func newCallbackRig(t *testing.T, agents ...*agentspec.Agent) *callbackRig {
 	registry := workflow.NewNodeRunnerRegistry()
 	registry.Register(workflow.NewCommandRunner(false))
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	server := &Server{
 		peerChains:         map[string][]string{},
 		conf:               &config.Config{},
@@ -116,6 +115,11 @@ func newCallbackRig(t *testing.T, agents ...*agentspec.Agent) *callbackRig {
 		compressionMetrics: store,
 		ctx:                ctx,
 	}
+	t.Cleanup(func() {
+		cancel()
+		server.bgWG.Wait()
+		server.resumeWG.Wait()
+	})
 	key := sha256.Sum256([]byte("callback-rig-cipher-key-32-bytes!"))
 	c, _ := kms.NewAESGCMCipher(key[:])
 	server.cipher = c

@@ -64,7 +64,7 @@ func (s *Server) beginExecution(chatID, agentID string, isWorkflow bool) (contex
 	s.unparkQueue(chatID)
 	if s.repo != nil && s.eventHub != nil {
 		// A subagent chat that runs again: tell its parent.
-		go s.publishSubagentState(chatID)
+		s.goBg(func() { s.publishSubagentState(chatID) })
 	}
 	return context.WithValue(ctx, executionHandleKey{}, handle), handle, false
 }
@@ -103,13 +103,13 @@ func (s *Server) releaseExecution(chatID string) {
 	// It runs off the caller's path like the drain below: releases sit on
 	// latency-sensitive paths.
 	epoch := s.bumpReleaseEpoch(chatID)
-	go s.onExecutionReleasedAt(chatID, epoch)
+	s.goBg(func() { s.onExecutionReleasedAt(chatID, epoch) })
 	// Whoever releases last drains: messages queued meanwhile, or left behind
 	// by a consumer that gave up on an unavailable runner, run now if possible.
 	// It runs off the caller's path: releases are on latency-sensitive paths
 	// (workflow suspension) that update session state right afterwards.
 	if s.repo != nil {
-		go s.drainQueueAfterRelease(chatID)
+		s.goBg(func() { s.drainQueueAfterRelease(chatID) })
 	}
 }
 

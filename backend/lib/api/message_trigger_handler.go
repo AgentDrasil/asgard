@@ -487,7 +487,7 @@ func (s *Server) triggerMessage(stopWith context.Context, authReq *http.Request,
 	// A deferred quota reset of this chat gets another chance now that its
 	// runner is known to be reachable.
 	if s.repo != nil {
-		go s.repo.RetryPendingQuotaReset(chatID)
+		s.goBg(func() { s.repo.RetryPendingQuotaReset(chatID) })
 	}
 	runDirOpt := optional.None[string]()
 	if req.RunDir != "" {
@@ -504,7 +504,7 @@ func (s *Server) triggerMessage(stopWith context.Context, authReq *http.Request,
 		}
 	}
 
-	go s.runSingleAgentWithQueue(execCtx, targetAgent, chatID, req)
+	s.goBg(func() { s.runSingleAgentWithQueue(execCtx, targetAgent, chatID, req) })
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
