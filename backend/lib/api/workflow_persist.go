@@ -724,19 +724,23 @@ func (s *Server) tryResumeWorkflow(chatID string, messageID string, replyText st
 		// totalWaiting == 1: targetMessageID is uniquely determined.
 	}
 
+	// Mark the session as running synchronously before returning from the reply
+	// handler so immediate GET /api/sessions/:id or concurrent triggers observe
+	// IsRunning == true without waiting for the resume goroutine to be scheduled.
+	s.ensureExecutionGuard(chatID, "", true)
+
+	agentName := s.resolveWorkflowAgentKey(chatID, "")
+	if agentName != "" && s.repo != nil {
+		_ = s.repo.UpdateAgentStatus(chatID, agentName, dbmodels.AgentStatusRunning)
+		s.PublishSessionEvent(chatID, SessionEvent{
+			Type:    "status",
+			Payload: map[string]any{"agent": agentName, "isRunning": true},
+		})
+	}
+
 	s.resumeWG.Add(1)
 	go func() {
 		defer s.resumeWG.Done()
-		s.ensureExecutionGuard(chatID, "", true)
-
-		agentName := s.resolveWorkflowAgentKey(chatID, "")
-		if agentName != "" && s.repo != nil {
-			_ = s.repo.UpdateAgentStatus(chatID, agentName, dbmodels.AgentStatusRunning)
-			s.PublishSessionEvent(chatID, SessionEvent{
-				Type:    "status",
-				Payload: map[string]any{"agent": agentName, "isRunning": true},
-			})
-		}
 
 		emit := func(ev workflow.WorkflowEvent) {
 			sid := ev.SessionID
