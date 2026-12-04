@@ -102,17 +102,22 @@ type Request struct {
 }
 
 // AutoCompactConfig enables opt-in compaction through the caller-provided
-// Summarize function. ReserveTokens > 0 selects usage-based triggering with a
-// retained recent suffix; values <= 0 keep the legacy chars/4 ThresholdFrac
-// trigger and summary-only replacement.
+// Summarize function. ReserveTokens > 0 or ThresholdTokens > 0 selects
+// usage-based triggering with a retained recent suffix; when both are <= 0 the
+// legacy chars/4 ThresholdFrac trigger and summary-only replacement is used.
 type AutoCompactConfig struct {
 	// ThresholdFrac is the legacy trigger: compact when chars/4 exceeds
-	// ContextWindow*ThresholdFrac. Used only when ReserveTokens is <= 0.
+	// ContextWindow*ThresholdFrac. Used only when ReserveTokens <= 0 and
+	// ThresholdTokens <= 0.
 	ThresholdFrac float64
 	// ReserveTokens enables usage-based triggering when > 0: compact when the
-	// estimated context exceeds ContextWindow-ReserveTokens. Values <= 0 select
-	// the legacy ThresholdFrac path.
+	// estimated context exceeds ContextWindow-ReserveTokens.
 	ReserveTokens int64
+	// ThresholdTokens enables usage-based triggering at an explicit token count
+	// when > 0: compact when the estimated context exceeds ThresholdTokens.
+	// When ReserveTokens is also > 0, the effective threshold is the smaller of
+	// ThresholdTokens and ContextWindow-ReserveTokens.
+	ThresholdTokens int64
 	// KeepRecentTokens is the approximate recent suffix retained verbatim.
 	// Defaults to 20000 when <= 0 (usage-based mode only).
 	KeepRecentTokens int64
@@ -1339,11 +1344,12 @@ func (l *loop) executeParallel(msg *types.AssistantMessage, calls []types.ToolCa
 	return out, allTerminated
 }
 
-// maybeCompact compacts when configured. ReserveTokens > 0 uses usage-based
-// estimation (last assistant usage plus trailing chars/4) and triggers above
-// ContextWindow-ReserveTokens, retaining KeepRecentTokens at a user boundary.
-// ReserveTokens <= 0 keeps the legacy whole-transcript chars/4 ThresholdFrac
-// trigger and summary-only replacement. Summarize failures are ignored (the
+// maybeCompact compacts when configured. ReserveTokens > 0 or ThresholdTokens > 0
+// uses usage-based estimation (last assistant usage plus trailing chars/4) and
+// triggers above the configured threshold (ContextWindow-ReserveTokens and/or
+// ThresholdTokens), retaining KeepRecentTokens at a user boundary.
+// When both are <= 0, the legacy whole-transcript chars/4 ThresholdFrac trigger
+// and summary-only replacement is used. Summarize failures are ignored (the
 // next turn retries); persistence failures and OnCompacted errors terminate the
 // run with distinct error labels.
 func (l *loop) maybeCompact() error {
@@ -1393,7 +1399,7 @@ func compactSettings(cfg *AutoCompactConfig) (reserve, keep int64, retention boo
 	if keep <= 0 {
 		keep = defaultCompactKeepRecentTokens
 	}
-	return reserve, keep, cfg.ReserveTokens > 0
+	return reserve, keep, cfg.ReserveTokens > 0 || cfg.ThresholdTokens > 0
 }
 
 // compactLegacy preserves the pre-retention behavior: chars/4 over the whole
@@ -1440,11 +1446,21 @@ func (l *loop) compactLegacy(cfg *AutoCompactConfig) error {
 	return nil
 }
 
-// compactWithRetention triggers on window-reserve, keeps a recent suffix at a
-// user boundary, and summarizes a thinking-free prefix. With force, the
-// threshold check is skipped and failures return errors (overflow recovery).
+// compactWithRetention triggers on window-reserve and/or ThresholdTokens, keeps
+// a recent suffix at a user boundary, and summarizes a thinking-free prefix.
+// With force, the threshold check is skipped and failures return errors
+// (overflow recovery).
 func (l *loop) compactWithRetention(cfg *AutoCompactConfig, force bool, reserve, keep int64) error {
-	threshold := l.req.Model.ContextWindow - reserve
+	threshold := cfg.ThresholdTokens
+	if cfg.ReserveTokens > 0 || threshold <= 0 {
+		reserveThreshold := l.req.Model.ContextWindow - reserve
+		if reserveThreshold < 1 {
+			reserveThreshold = 1
+		}
+		if threshold <= 0 || reserveThreshold < threshold {
+			threshold = reserveThreshold
+		}
+	}
 	if threshold < 1 {
 		threshold = 1
 	}

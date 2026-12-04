@@ -218,6 +218,30 @@ func Prompt(ctx context.Context, prompt string, opts types.PromptOptions) (*type
 		},
 	}
 
+	if model.ContextWindow > 0 {
+		keepRecent := min(int64(20_000), model.ContextWindow/4)
+		if keepRecent < 1 {
+			keepRecent = 1
+		}
+		req.AutoCompact = &simplest.AutoCompactConfig{
+			ThresholdTokens:  model.ContextWindow / 2,
+			KeepRecentTokens: keepRecent,
+			Summarize: func(ctx context.Context, msgs []simplest.Message) (string, error) {
+				return summarizeForCompaction(ctx, prov, model, msgs)
+			},
+			OnCompacted: func(info simplest.CompactionInfo) error {
+				firstKeptID, err := findFirstKeptEntryID(sf, len(info.Kept))
+				if err != nil {
+					return err
+				}
+				if _, err := sf.AppendCompaction(info.Summary, firstKeptID, info.TokensBefore, info.Usage, false); err != nil {
+					return fmt.Errorf("persisting compaction entry: %w", err)
+				}
+				return nil
+			},
+		}
+	}
+
 	maxTokens := int(model.ContextWindow)
 	if maxTokens <= 0 {
 		maxTokens = types.GetModelContextWindow(targetModel)
@@ -412,4 +436,53 @@ func extractTargetFiles(toolName string, rawArgs any) []string {
 		}
 	}
 	return nil
+}
+
+func summarizeForCompaction(ctx context.Context, prov simplest.Provider, model *simplest.Model, msgs []simplest.Message) (string, error) {
+	if len(msgs) == 0 {
+		return "", nil
+	}
+	promptMsgs := make([]simplest.Message, len(msgs)+1)
+	copy(promptMsgs, msgs)
+	promptMsgs[len(msgs)] = &simplest.UserMessage{
+		Content:   simplest.TextOnly("Summarize the conversation above concisely, preserving the user's goals, key decisions, modified files, current state, and next steps."),
+		Timestamp: time.Now().UnixMilli(),
+	}
+	cx := &simplest.Context{
+		SystemPrompt: "You are a helpful assistant that produces concise, accurate conversation compaction summaries.",
+		Messages:     promptMsgs,
+	}
+	var summary string
+	for ev := range prov.Stream(ctx, model, cx, &simplest.StreamOptions{}) {
+		switch e := ev.(type) {
+		case simplest.StreamErrorEvent:
+			if e.Message != nil && e.Message.ErrorMessage != "" {
+				return "", fmt.Errorf("compaction summarize error: %s", e.Message.ErrorMessage)
+			}
+			return "", fmt.Errorf("compaction summarize failed: %s", e.Reason)
+		case simplest.DoneEvent:
+			if e.Message != nil {
+				summary = simplest.StringContentOf(e.Message.Content)
+			}
+		}
+	}
+	return summary, nil
+}
+
+func findFirstKeptEntryID(sf *simplest.SessionFile, keptCount int) (string, error) {
+	if keptCount <= 0 {
+		return "", nil
+	}
+	branch := sf.GetBranch("")
+	var msgIDs []string
+	for _, e := range branch {
+		if e.Type == simplest.TypeMessage {
+			msgIDs = append(msgIDs, e.ID)
+		}
+	}
+	idx := len(msgIDs) - keptCount
+	if idx < 0 || idx >= len(msgIDs) {
+		return "", fmt.Errorf("compaction kept %d messages, but session branch only has %d message entries", keptCount, len(msgIDs))
+	}
+	return msgIDs[idx], nil
 }

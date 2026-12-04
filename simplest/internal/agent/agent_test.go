@@ -3109,6 +3109,93 @@ func TestAutoCompactUsageThreshold(t *testing.T) {
 	assert.Equal(t, 1, summarized, "estimated above threshold must compact")
 }
 
+func TestAutoCompactThresholdTokens(t *testing.T) {
+	t.Parallel()
+
+	build := func(usage types.Usage) []types.Message {
+		return []types.Message{
+			&types.UserMessage{Content: types.TextOnly(strings.Repeat("a", 400))}, // ~100 tokens
+			&types.AssistantMessage{Usage: usage},
+			&types.UserMessage{Content: types.TextOnly(strings.Repeat("b", 400))}, // ~100 tokens
+		}
+	}
+
+	tests := []struct {
+		name          string
+		window        int64
+		reserve       int64
+		threshold     int64
+		usage         types.Usage
+		wantCompact   bool
+		wantKeptCount int
+	}{
+		{
+			name:        "at explicit threshold does not compact",
+			window:      1000,
+			threshold:   500,
+			usage:       types.Usage{Input: 300, Output: 100}, // 400 + 100 == 500
+			wantCompact: false,
+		},
+		{
+			name:          "above explicit threshold compacts with retention",
+			window:        1000,
+			threshold:     500,
+			usage:         types.Usage{Input: 350, Output: 100}, // 450 + 100 == 550 > 500
+			wantCompact:   true,
+			wantKeptCount: 1,
+		},
+		{
+			name:          "takes smaller of ThresholdTokens and window-ReserveTokens",
+			window:        1000,
+			reserve:       600, // window-reserve = 400 < 500
+			threshold:     500,
+			usage:         types.Usage{Input: 250, Output: 100}, // 350 + 100 == 450 > 400
+			wantCompact:   true,
+			wantKeptCount: 1,
+		},
+		{
+			name:          "ThresholdTokens smaller than window-ReserveTokens wins",
+			window:        1000,
+			reserve:       200, // window-reserve = 800 > 500
+			threshold:     500,
+			usage:         types.Usage{Input: 350, Output: 100}, // 450 + 100 == 550 > 500
+			wantCompact:   true,
+			wantKeptCount: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			summarized := 0
+			var gotKept int
+			cfg := &AutoCompactConfig{
+				ReserveTokens:    tt.reserve,
+				ThresholdTokens:  tt.threshold,
+				KeepRecentTokens: 50,
+				Summarize: func(ctx context.Context, msgs []types.Message) (string, error) {
+					summarized++
+					return "summary", nil
+				},
+				OnCompacted: func(info CompactionInfo) error {
+					gotKept = len(info.Kept)
+					return nil
+				},
+			}
+
+			l := compactionLoop(build(tt.usage), tt.window, cfg)
+			require.NoError(t, l.maybeCompact())
+			if tt.wantCompact {
+				assert.Equal(t, 1, summarized)
+				assert.Equal(t, tt.wantKeptCount, gotKept)
+			} else {
+				assert.Zero(t, summarized)
+			}
+		})
+	}
+}
+
 func TestAutoCompactLegacyThresholdFrac(t *testing.T) {
 	t.Parallel()
 

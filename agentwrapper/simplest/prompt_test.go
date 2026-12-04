@@ -1070,3 +1070,103 @@ type mockStreamProvider struct {
 func (m *mockStreamProvider) Stream(ctx context.Context, model *simplest.Model, cx *simplest.Context, opts *simplest.StreamOptions) <-chan simplest.AssistantMessageEvent {
 	return m.streamFunc(ctx, model, cx, opts)
 }
+
+func TestPrompt_AutoCompactDefaultHalfContextWindow(t *testing.T) {
+	tempHome := t.TempDir()
+	t.Setenv("HOME", tempHome)
+
+	testDir := t.TempDir()
+	mgr := simplest.New(simplest.DefaultBaseDir())
+	sf, err := mgr.Create(testDir, nil)
+	require.NoError(t, err)
+	sessionID := sf.Header().ID
+
+	_, err = sf.AppendMessage(&simplest.UserMessage{
+		Content:   simplest.TextOnly("old message to be compacted"),
+		Timestamp: 1000,
+	})
+	require.NoError(t, err)
+	_, err = sf.AppendMessage(&simplest.AssistantMessage{
+		Content:    []simplest.AssistantContent{simplest.TextContent{Type: simplest.TypeText, Text: "old reply"}},
+		Usage:      simplest.Usage{Input: 40_000, Output: 5_000},
+		StopReason: simplest.StopStop,
+		Timestamp:  2000,
+	})
+	require.NoError(t, err)
+	require.NoError(t, sf.Close())
+
+	var calls int
+	var secondCallMsgs []simplest.Message
+	mockP := &mockStreamProvider{
+		streamFunc: func(ctx context.Context, model *simplest.Model, cx *simplest.Context, opts *simplest.StreamOptions) <-chan simplest.AssistantMessageEvent {
+			calls++
+			callNum := calls
+			if callNum == 2 {
+				secondCallMsgs = append([]simplest.Message{}, cx.Messages...)
+			}
+			text := "compacted summary"
+			if callNum == 2 {
+				text = "final answer"
+			}
+			resp := &simplest.AssistantMessage{
+				Content:    []simplest.AssistantContent{simplest.TextContent{Type: simplest.TypeText, Text: text}},
+				StopReason: simplest.StopStop,
+				Timestamp:  3000 + int64(callNum),
+			}
+			ch := make(chan simplest.AssistantMessageEvent, 2)
+			go func() {
+				defer close(ch)
+				ch <- simplest.DoneEvent{
+					Kind:    simplest.EvDone,
+					Reason:  simplest.StopStop,
+					Message: resp,
+				}
+			}()
+			return ch
+		},
+	}
+
+	testModel := &simplest.Model{
+		ID:            "test-compact-model",
+		Name:          "Test Compact Model",
+		Provider:      "mock",
+		API:           "mock",
+		ContextWindow: 100_000, // default 0.5 threshold = 50_000
+	}
+
+	SetProviderResolver(func(modelID string) (*simplest.Model, simplest.Provider, error) {
+		return testModel, mockP, nil
+	})
+	t.Cleanup(ResetProviderResolver)
+
+	// ~105k chars (~26k tokens > KeepRecentTokens 20k); 45k + 26k > 50k triggers compaction.
+	recentPrompt := strings.Repeat("recent ", 15_000)
+	res, err := Prompt(context.Background(), recentPrompt, types.PromptOptions{
+		Dir:       testDir,
+		SessionID: sessionID,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.Equal(t, "final answer", res.LastContent)
+	assert.Equal(t, 2, calls, "expected summarize stream + main turn stream")
+
+	require.Len(t, secondCallMsgs, 2)
+	assert.Contains(t, string(secondCallMsgs[0].(*simplest.UserMessage).Content), "compacted summary")
+	assert.Contains(t, string(secondCallMsgs[1].(*simplest.UserMessage).Content), "recent ")
+
+	// Reopen session and verify BuildContext projects the persisted compaction entry.
+	sessionDir, err := mgr.SessionDir(testDir)
+	require.NoError(t, err)
+	recent, err := simplest.FindMostRecent(sessionDir, testDir)
+	require.NoError(t, err)
+	reopened, err := mgr.Open(recent)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = reopened.Close() })
+
+	rebuilt, err := reopened.BuildContext("")
+	require.NoError(t, err)
+	require.Len(t, rebuilt.Messages, 3)
+	assert.Contains(t, string(rebuilt.Messages[0].(*simplest.UserMessage).Content), "compacted summary")
+	assert.Contains(t, string(rebuilt.Messages[1].(*simplest.UserMessage).Content), "recent ")
+	assert.Equal(t, "final answer", simplest.StringContentOf(rebuilt.Messages[2].(*simplest.AssistantMessage).Content))
+}
