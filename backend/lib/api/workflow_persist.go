@@ -285,6 +285,13 @@ func (s *Server) suspendWorkflowHuman(req workflow.SuspendRequest) error {
 	if err := s.repo.AppendMessage(req.SessionID, msg); err != nil {
 		return err
 	}
+	// Release the execution guard and mark the agent WAITING_HUMAN before
+	// publishing the ask_user / status events so any subscriber that
+	// immediately queries GET /api/sessions/:id sees isRunning: false.
+	s.releaseExecution(req.SessionID)
+	if agentKey := s.resolveWorkflowAgentKey(req.SessionID, req.AgentName); agentKey != "" {
+		_ = s.repo.UpdateAgentStatus(req.SessionID, agentKey, dbmodels.AgentStatusWaitingHuman)
+	}
 	s.PublishSessionEvent(req.SessionID, SessionEvent{
 		Type:    "message",
 		Message: &msg,
