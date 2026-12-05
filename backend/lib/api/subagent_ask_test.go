@@ -70,7 +70,7 @@ func getAsk(t *testing.T, ch chan askResult) askResult {
 	}
 }
 
-// openQID waits until chat has an open incoming question and returns its id.
+// openQID waits until chat has an open, delivered incoming question and returns its id.
 func (r *askRig) openQID(t *testing.T, chat string) string {
 	t.Helper()
 	var qid string
@@ -79,7 +79,15 @@ func (r *askRig) openQID(t *testing.T, chat string) string {
 		if len(in) == 0 {
 			return false
 		}
-		qid = in[len(in)-1].QID
+		candidate := in[len(in)-1].QID
+		r.server.questions.mu.Lock()
+		q := r.server.questions.m[candidate]
+		delivering := q != nil && q.delivering
+		r.server.questions.mu.Unlock()
+		if delivering {
+			return false
+		}
+		qid = candidate
 		return true
 	}, 5*time.Second, 5*time.Millisecond)
 	return qid
@@ -107,6 +115,7 @@ func TestAskAnsweredWhileBlocked(t *testing.T) {
 	// The question appears in the child's transcript like any injected message.
 	full, err := r.repo.GetSession(r.child)
 	require.NoError(t, err)
+	require.NotEmpty(t, full.Messages)
 	assert.Contains(t, full.Messages[len(full.Messages)-1].Content, "[question "+qid)
 
 	got, err := r.server.AnswerQuestion(context.Background(), r.child, "beta", qid, "main")
