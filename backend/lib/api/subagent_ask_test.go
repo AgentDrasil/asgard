@@ -792,6 +792,7 @@ func TestKillingAnIdleChatCancelsItsQuestions(t *testing.T) {
 	r := newAskRig(t)
 	r.c.finish(r.child, nil)
 	waitIdle(t, r.callbackRig, r.child)
+	r.server.bgWG.Wait()
 	// A question that is still open for the idle child (e.g. delivered queued).
 	q := &question{qid: "q-idle", root: rigChat, asker: rigChat, target: r.child, text: "x", created: time.Now(), done: make(chan struct{})}
 	r.server.questions.mu.Lock()

@@ -175,6 +175,15 @@ func newEmitter(ch chan types.AssistantMessageEvent) *emitter {
 
 func (em *emitter) send(ev types.AssistantMessageEvent) { em.ch <- ev }
 
+func (em *emitter) snapshotOut() *types.AssistantMessage {
+	if em.out == nil {
+		return nil
+	}
+	cp := *em.out
+	cp.Content = append([]types.AssistantContent{}, em.out.Content...)
+	return &cp
+}
+
 func (em *emitter) partial(kind types.AssistantMessageEventKind, idx int, delta, content string, tc *types.ToolCall) {
 	em.send(types.Partial{
 		Kind:         kind,
@@ -182,7 +191,7 @@ func (em *emitter) partial(kind types.AssistantMessageEventKind, idx int, delta,
 		Delta:        delta,
 		Content:      content,
 		ToolCall:     tc,
-		Partial:      em.out,
+		Partial:      em.snapshotOut(),
 	})
 }
 
