@@ -513,6 +513,17 @@ func TestEscalatedAskUserTakenBackAnswerKeepsTheCallType(t *testing.T) {
 
 	_, err := r.server.AnswerQuestion(context.Background(), rigChat, "alpha", qid, "late")
 	require.NoError(t, err)
+	// Wait until the orphaned call has finished and taken back the answer
+	// as a message; otherwise a retry attaching before execute() checks
+	// e.attached would legitimately claim the in-flight answer.
+	require.Eventually(t, func() bool {
+		for _, m := range r.sent() {
+			if strings.HasPrefix(m, "[answer "+qid+" ") {
+				return true
+			}
+		}
+		return false
+	}, 5*time.Second, 10*time.Millisecond)
 
 	// A retry on the same call_seq gets an AskUserResponse (no panic, no
 	// AskSubagentResponse) that says where the answer went.
