@@ -28,7 +28,7 @@ var (
 	agyUsage            bool
 	agyModel            string
 	agyAddTmpToDir      bool
-	supportedAgyVersion = "1.5.24"
+	supportedAgyVersion = "1.6.1"
 )
 
 var agyCmd = &cobra.Command{
