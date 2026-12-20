@@ -1,6 +1,6 @@
 module github.com/AgentDrasil/asgard/pkg/pluginsdk
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/AgentDrasil/asgard/pkg/workflowspec v0.0.0

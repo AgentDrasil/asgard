@@ -1,6 +1,6 @@
 module github.com/AgentDrasil/asgard/cmd/show-output
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/AgentDrasil/asgard/pkg/metrics v0.0.0
@@ -13,7 +13,7 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/rs/zerolog v1.35.1 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 )
 
 replace github.com/AgentDrasil/asgard/pkg/metrics => ../../pkg/metrics
