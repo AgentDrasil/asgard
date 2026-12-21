@@ -123,7 +123,7 @@ func TestSingleAgentExecutor_TokenHandling(t *testing.T) {
 		// Non-JSON raw string output where maxTokens will parse as 0
 		rawOutput := []byte("Plain text non-json output")
 
-		resp, err := executor.handleFinalResult(rawOutput, agentspec.CLITarget{CLI: "opencode", Model: "opencode/big-pickle"}, chatID, optional.None[string](), optional.Some("claude-sonnet-4-6"), "resume")
+		resp, err := executor.handleFinalResult(rawOutput, agentspec.CLITarget{CLI: "opencode", Model: "opencode/big-pickle"}, chatID, optional.None[string](), optional.Some("claude-sonnet-5-5"), "resume")
 		require.NoError(t, err)
 		assert.Equal(t, "Plain text non-json output", resp)
 
@@ -134,7 +134,7 @@ func TestSingleAgentExecutor_TokenHandling(t *testing.T) {
 		lastMsg := session.Messages[len(session.Messages)-1]
 		assert.Equal(t, "Plain text non-json output", lastMsg.Content)
 		assert.Equal(t, 0, lastMsg.InputTokens)
-		// claude-sonnet-4-6 has 256K context window
+		// claude-sonnet-5-5 has 256K context window
 		assert.Equal(t, 256000, lastMsg.MaxTokens)
 	})
 
@@ -150,7 +150,7 @@ func TestSingleAgentExecutor_TokenHandling(t *testing.T) {
 				ID:   "test-agent-3",
 				Name: "Test Agent 3",
 				CLI: []agentspec.CLITarget{
-					{CLI: "opencode", Model: "opencode/big-pickle"},
+					{CLI: "agy", Model: "claude-opus-5-5"},
 				},
 			},
 		}
@@ -159,7 +159,7 @@ func TestSingleAgentExecutor_TokenHandling(t *testing.T) {
 
 		rawOutput := []byte("Raw output with default CLI model")
 
-		resp, err := executor.handleFinalResult(rawOutput, agentspec.CLITarget{CLI: "opencode", Model: "opencode/big-pickle"}, chatID, optional.None[string](), optional.None[string](), "resume")
+		resp, err := executor.handleFinalResult(rawOutput, agentspec.CLITarget{CLI: "agy", Model: "claude-opus-5-5"}, chatID, optional.None[string](), optional.None[string](), "resume")
 		require.NoError(t, err)
 		assert.Equal(t, "Raw output with default CLI model", resp)
 
@@ -168,8 +168,8 @@ func TestSingleAgentExecutor_TokenHandling(t *testing.T) {
 		require.NotEmpty(t, session.Messages)
 
 		lastMsg := session.Messages[len(session.Messages)-1]
-		// opencode/big-pickle has 200K context window
-		assert.Equal(t, 200000, lastMsg.MaxTokens)
+		// claude-opus-5-5 has 256K context window
+		assert.Equal(t, 256000, lastMsg.MaxTokens)
 	})
 }
 

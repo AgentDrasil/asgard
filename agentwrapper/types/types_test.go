@@ -50,30 +50,24 @@ func TestLookupContextWindow(t *testing.T) {
 		wantKnown bool
 	}{
 		// AGY Models
-		{"agy claude opus 4.6 thinking", "claude-opus-4-6-thinking", 256000, true},
-		{"agy claude sonnet 4.6", "claude-sonnet-4-6", 256000, true},
-		{"agy gemini 3.1 pro high", "gemini-3.1-pro-high", 1048576, true},
-		{"agy gemini 3.1 pro low", "gemini-3.1-pro-low", 1048576, true},
-		{"agy gemini 3.7 flash high", "gemini-3.7-flash-high", 1048576, true},
-		{"agy gemini 3.7 flash low", "gemini-3.7-flash-low", 1048576, true},
-		{"agy gemini 3.7 flash medium", "gemini-3.7-flash-medium", 1048576, true},
+		{"agy claude opus 5.5", "claude-opus-5-5", 256000, true},
+		{"agy claude sonnet 5.5", "claude-sonnet-5-5", 256000, true},
+		{"agy claude sonnet 5.5 with slash variant", "claude-sonnet-5-5/high", 256000, true},
+		{"agy gemini 4 carbon", "gemini-4-carbon", 1048576, true},
+		{"agy gemini 4 neon", "gemini-4-neon", 1048576, true},
+		{"agy gemini 4 hydrogen", "gemini-4-hydrogen", 1048576, true},
+		{"agy gemini helium", "gemini-helium", 1048576, true},
 
-		// OpenCode Models
-		{"opencode big pickle", "opencode/big-pickle", 200000, true},
-		{"opencode ling 3.0 flash fin free", "opencode/ling-3.0-flash-fin-free", 262144, true},
-		{"opencode mimo v2.5 free", "opencode/mimo-v2.5-free", 1048576, true},
-		{"opencode muse spark 1.2 contributor free", "opencode/muse-spark-1.2-contributor-free", 1048576, true},
-		{"opencode nemotron 3 ultra free", "opencode/nemotron-3-ultra-free", 262144, true},
-		{"opencode nemotron 3.5 lightning free", "opencode/nemotron-3.5-lightning-free", 262144, true},
-		{"zai glm-5.3 base", "zai-coding-plan/glm-5.3", 1048576, true},
-		{"zai glm-5.3 with slash variant", "zai-coding-plan/glm-5.3/low", 1048576, true},
-		{"zai glm-5.3-flash base", "zai-coding-plan/glm-5.3-flash", 1048576, true},
+		// Claude Aliases
+		{"claude alias", "claude", 1048576, true},
+		{"claude fable", "fable", 1048576, true},
+		{"claude opus", "opus", 1048576, true},
+		{"claude sonnet", "sonnet", 1048576, true},
+		{"claude haiku with variant", "haiku/low", 1048576, true},
 
-		// Unlisted / Bare names without provider prefix (Soft-pass fallback to 1M default)
-		{"bare big pickle without prefix", "big-pickle", DefaultContextWindow, false},
-		{"bare glm-5.3 without prefix", "glm-5.3", DefaultContextWindow, false},
+		// Unlisted / Removed models (Soft-pass fallback to 1M default)
+		{"removed opencode big pickle", "opencode/big-pickle", DefaultContextWindow, false},
 		{"claude opus 4.6 without thinking", "claude-opus-4-6", DefaultContextWindow, false},
-		{"unlisted claude 3.7", "claude-3-7-sonnet", DefaultContextWindow, false},
 		{"unknown gpt-4o", "gpt-4o", DefaultContextWindow, false},
 		{"unknown deepseek", "deepseek-chat", DefaultContextWindow, false},
 		{"unknown custom model", "custom-provider/unknown-model-xyz", DefaultContextWindow, false},

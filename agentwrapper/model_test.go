@@ -30,7 +30,7 @@ func TestMatchesModel(t *testing.T) {
 		{cli: "claude", model: "opus", known: "claude", want: true},
 		{cli: "claude", model: "haiku", known: "claude", want: true},
 		{cli: "claude", model: "claude", known: "claude", want: true},
-		{cli: "claude", model: "claude-sonnet-4-6", known: "claude", want: true},
+		{cli: "claude", model: "claude-sonnet-5-5", known: "claude", want: true},
 		{cli: "claude", model: "gpt-4", known: "claude", want: false},
 		{cli: "claude", model: "unknown-xyz", known: "claude", want: false},
 		{cli: "agy", model: "gemini-3.8-flash-low", known: "gemini-3.8-flash", want: true},
@@ -76,9 +76,9 @@ func TestModelCandidates(t *testing.T) {
 }
 
 func TestLookupContextWindow(t *testing.T) {
-	limit, known := LookupContextWindow("claude-opus-4-6-thinking")
+	limit, known := LookupContextWindow("claude-opus-5-5")
 	if !known || limit != 256000 {
-		t.Errorf("LookupContextWindow(claude-opus-4-6-thinking) = (%d, %v), want (256000, true)", limit, known)
+		t.Errorf("LookupContextWindow(claude-opus-5-5) = (%d, %v), want (256000, true)", limit, known)
 	}
 
 	limit, known = LookupContextWindow("unknown-xyz")
@@ -94,8 +94,9 @@ func TestGetModelContextWindow(t *testing.T) {
 		want  int
 	}{
 		{"opencode", "zai-coding-plan/glm-5.3/low", 1048576},
-		{"agy", "claude-opus-4-6-thinking", 256000},
-		{"agy", "gemini-3.7-flash-low", 1048576},
+		{"agy", "claude-opus-5-5", 256000},
+		{"agy", "claude-opus-5-5-high", 256000},
+		{"agy", "gemini-4-carbon-low", 1048576},
 		{"simplest", "custom/unknown-model", 1048576},
 	}
 

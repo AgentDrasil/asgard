@@ -152,18 +152,18 @@ func TestParseStream_DynamicMaxTokens(t *testing.T) {
 	})
 
 	// Claude (256K)
-	claudeLimit := types.GetModelContextWindow("claude-sonnet-4-6")
+	claudeLimit := types.GetModelContextWindow("claude-sonnet-5-5")
 	assert.Equal(t, 256000, claudeLimit)
 	_, _, _, outMax, _ := parseStream(strings.NewReader(ndjson), cb, claudeLimit, nil)
 	assert.Equal(t, 256000, outMax)
 	assert.Equal(t, 256000, lastMetadata["max_tokens"])
 
-	// OpenCode Big Pickle (200K)
-	pickleLimit := types.GetModelContextWindow("opencode/big-pickle")
-	assert.Equal(t, 200000, pickleLimit)
-	_, _, _, outMax, _ = parseStream(strings.NewReader(ndjson), cb, pickleLimit, nil)
-	assert.Equal(t, 200000, outMax)
-	assert.Equal(t, 200000, lastMetadata["max_tokens"])
+	// Gemini 4 Carbon (1M)
+	geminiLimit := types.GetModelContextWindow("gemini-4-carbon")
+	assert.Equal(t, types.DefaultContextWindow, geminiLimit)
+	_, _, _, outMax, _ = parseStream(strings.NewReader(ndjson), cb, geminiLimit, nil)
+	assert.Equal(t, types.DefaultContextWindow, outMax)
+	assert.Equal(t, types.DefaultContextWindow, lastMetadata["max_tokens"])
 }
 
 // TestParseStream_ToolFormatting covers the content string built for every

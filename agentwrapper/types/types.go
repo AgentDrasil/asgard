@@ -207,23 +207,12 @@ const DefaultContextWindow = 1048576
 // exactModelContextTable maps canonical model names to their context window sizes.
 var exactModelContextTable = map[string]int{
 	// agy (Claude: 256000, Gemini: 1048576)
-	"claude-opus-4-6-thinking": 256000,
-	"claude-opus-5-5":          256000,
-	"claude-sonnet-4-6":        256000,
-	"claude-sonnet-5-5":        256000,
-	"gemini-3.1-pro":           1048576,
-	"gemini-3.1-pro-high":      1048576,
-	"gemini-3.1-pro-low":       1048576,
-	"gemini-3.7-flash":         1048576,
-	"gemini-3.7-flash-high":    1048576,
-	"gemini-3.7-flash-low":     1048576,
-	"gemini-3.7-flash-medium":  1048576,
-	"gemini-3.8-flash":         1048576,
-	"gemini-3.8-flash-high":    1048576,
-	"gemini-3.8-flash-low":     1048576,
-	"gemini-3.8-flash-medium":  1048576,
-	"gemini-4-argon":           1048576,
-	"gpt-oss-120b":             1048576,
+	"claude-opus-5-5":   256000,
+	"claude-sonnet-5-5": 256000,
+	"gemini-4-carbon":   1048576,
+	"gemini-4-neon":     1048576,
+	"gemini-4-hydrogen": 1048576,
+	"gemini-helium":     1048576,
 
 	// claude (aliases)
 	"claude": 1048576,
@@ -231,18 +220,6 @@ var exactModelContextTable = map[string]int{
 	"opus":   1048576,
 	"sonnet": 1048576,
 	"haiku":  1048576,
-
-	// opencode
-	"opencode/big-pickle":                      200000,
-	"opencode/ling-3.0-flash-fin-free":         262144,
-	"opencode/mimo-v2.5-free":                  1048576,
-	"opencode/muse-spark-1.2-contributor-free": 1048576,
-	"opencode/muse-spark-1.3-contributor-free": 1048576,
-	"opencode/nemotron-3-ultra-free":           262144,
-	"opencode/nemotron-3.5-lightning-free":     262144,
-	"zai-coding-plan":                          1048576,
-	"zai-coding-plan/glm-5.3":                  1048576,
-	"zai-coding-plan/glm-5.3-flash":            1048576,
 }
 
 // StripVariant removes effort/thinking variant suffixes (e.g. "/low", "/high")

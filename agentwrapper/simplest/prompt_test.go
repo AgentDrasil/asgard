@@ -835,8 +835,8 @@ func TestPrompt_ContextWindowFallback(t *testing.T) {
 
 	// Model with ContextWindow = 0 should trigger fallback to types.GetModelContextWindow
 	testModel := &simplest.Model{
-		ID:            "claude-sonnet-4-6",
-		Name:          "Claude Sonnet 4.6",
+		ID:            "claude-sonnet-5-5",
+		Name:          "Claude Sonnet 5.5",
 		Provider:      "mock",
 		API:           "mock",
 		ContextWindow: 0,
@@ -849,7 +849,7 @@ func TestPrompt_ContextWindowFallback(t *testing.T) {
 
 	res, err := Prompt(context.Background(), "Hello", types.PromptOptions{
 		Dir:   testDir,
-		Model: "claude-sonnet-4-6",
+		Model: "claude-sonnet-5-5",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "Hello fallback.", res.LastContent)

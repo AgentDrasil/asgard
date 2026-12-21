@@ -243,11 +243,10 @@ func TestPrompt_DynamicMaxTokens(t *testing.T) {
 		model         string
 		wantMaxTokens int
 	}{
-		{"opencode/big-pickle", 200000},
-		{"opencode/ling-3.0-flash-fin-free", 262144},
-		{"opencode/mimo-v2.5-free", 1048576},
-		{"opencode/nemotron-3-ultra-free", 262144},
-		{"zai-coding-plan/glm-5.3", 1048576},
+		{"claude-sonnet-5-5", 256000},
+		{"claude-opus-5-5", 256000},
+		{"gemini-4-carbon", 1048576},
+		{"opencode/big-pickle", 1048576},
 		{"custom-unknown-model", 1048576},
 	}
 
@@ -281,7 +280,7 @@ echo '{"type":"step_finish","timestamp":1002,"sessionID":"ses_fake123","part":{"
 	}
 
 	opts := types.PromptOptions{
-		Model:          "opencode/big-pickle",
+		Model:          "claude-sonnet-5-5",
 		ReportCallback: cb,
 	}
 
@@ -290,8 +289,8 @@ echo '{"type":"step_finish","timestamp":1002,"sessionID":"ses_fake123","part":{"
 	assert.Equal(t, "ses_fake123", res.SessionID)
 	assert.Equal(t, "Hello fake world", res.LastContent)
 	assert.Equal(t, 450, res.InputTokens)
-	assert.Equal(t, 200000, res.MaxTokens)
+	assert.Equal(t, 256000, res.MaxTokens)
 
 	require.NotEmpty(t, recordedMetadata)
-	assert.Equal(t, 200000, recordedMetadata[0]["max_tokens"])
+	assert.Equal(t, 256000, recordedMetadata[0]["max_tokens"])
 }
