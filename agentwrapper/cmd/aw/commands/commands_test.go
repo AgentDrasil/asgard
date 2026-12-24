@@ -12,6 +12,7 @@ import (
 	"github.com/AgentDrasil/asgard/agentwrapper"
 	"github.com/AgentDrasil/asgard/agentwrapper/config"
 	"github.com/AgentDrasil/asgard/agentwrapper/types"
+	"github.com/AgentDrasil/asgard/pkg/version"
 	"github.com/AgentDrasil/asgard/simplest"
 )
 
@@ -82,6 +83,7 @@ func TestCommandHierarchy(t *testing.T) {
 	assert.True(t, cmdNames["opencode"], "rootCmd should have opencode command")
 	assert.True(t, cmdNames["simplest"], "rootCmd should have simplest command")
 	assert.True(t, cmdNames["models"], "rootCmd should have models command")
+	assert.True(t, cmdNames["version"], "rootCmd should have version command")
 
 	// Verify each agent command has models subcommand
 	agySubCmds := make(map[string]bool)
@@ -113,4 +115,20 @@ func TestCommandHierarchy(t *testing.T) {
 		simplestSubCmds[c.Name()] = true
 	}
 	assert.True(t, simplestSubCmds["models"], "simplestCmd should have models subcommand")
+}
+
+func TestVersionCmd(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	buf := new(bytes.Buffer)
+	rootCmd.SetOut(buf)
+	rootCmd.SetArgs([]string{"version"})
+	t.Cleanup(func() {
+		rootCmd.SetOut(nil)
+		rootCmd.SetArgs(nil)
+	})
+
+	err := rootCmd.Execute()
+	require.NoError(t, err)
+	assert.Equal(t, version.Get()+"\n", buf.String())
 }

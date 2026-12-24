@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/AgentDrasil/asgard/agentwrapper/config"
+	"github.com/AgentDrasil/asgard/pkg/version"
 )
 
 var debug bool
@@ -21,6 +22,7 @@ var rootCmd = &cobra.Command{
 	Use:           "aw",
 	Short:         "Agent Wrapper CLI",
 	Long:          `aw is the command-line interface for Agent Wrapper.`,
+	Version:       version.Get(),
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
@@ -36,7 +38,7 @@ var rootCmd = &cobra.Command{
 		// Unfiltered models and single-CLI usage ignore the allow-list, so
 		// a broken config must not stop the host's catalog/quota lookups.
 		// Account management subcommands also do not require config.
-		if (cmd == modelsCmd && modelsUnfiltered) || (cmd == usageCmd && usageCLI != "") || isAccountCmd(cmd) {
+		if (cmd == modelsCmd && modelsUnfiltered) || (cmd == usageCmd && usageCLI != "") || cmd == versionCmd || isAccountCmd(cmd) {
 			return nil
 		}
 
@@ -65,4 +67,5 @@ func init() {
 	rootCmd.AddCommand(simplestCmd)
 	rootCmd.AddCommand(modelsCmd)
 	rootCmd.AddCommand(usageCmd)
+	rootCmd.AddCommand(versionCmd)
 }

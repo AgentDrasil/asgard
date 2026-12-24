@@ -16,6 +16,7 @@ import (
 
 	"github.com/AgentDrasil/asgard/pkg/agentspec"
 	"github.com/AgentDrasil/asgard/pkg/paths"
+	"github.com/AgentDrasil/asgard/pkg/version"
 	"github.com/AgentDrasil/asgard/pkg/workflowspec"
 )
 
@@ -23,9 +24,15 @@ var agentsDirFlag = flag.String("agents-dir", "", "Path to the agents root direc
 
 var noDecryptFlag = flag.Bool("no-decrypt", false, "Do not decrypt SOPS envelopes when validating an etcd tree (encrypted values are validated as-is)")
 
+var versionFlag = flag.Bool("version", false, "Print build version and exit")
+
 func main() {
 	flag.Parse()
 	args := flag.Args()
+	if *versionFlag || (len(args) == 1 && args[0] == "version") {
+		fmt.Println(version.Get())
+		return
+	}
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, "Usage: agent-validate [--agents-dir=<path>] <path-to-config-file-or-dir-or-workflow-or-etcd-tree-root>")
 		os.Exit(1)

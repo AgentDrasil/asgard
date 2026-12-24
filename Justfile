@@ -38,12 +38,9 @@ lint:
     golangci-lint run {{module_patterns}}
     cd webui && pnpm run lint
 
-# Build version: UTC build time and short commit
-version := `date -u +%Y-%m-%d-%H-%M-%S` + ":" + `git rev-parse --short=8 HEAD`
-
 # Build backend and webui
 build:
-    mkdir -p build && go build -ldflags "-X github.com/AgentDrasil/asgard/pkg/version.Version={{version}}" -o build/ {{module_patterns}}
+    mkdir -p build && go build -o build/ {{module_patterns}}
     cd webui && pnpm run build
 
 # Test backend and webui
@@ -57,34 +54,34 @@ e2e-test:
 
 # Install aw binary
 install-aw:
-    go install -ldflags "-X github.com/AgentDrasil/asgard/pkg/version.Version={{version}}" ./agentwrapper/cmd/aw
+    go install ./agentwrapper/cmd/aw
 
 # Install agystatusline binary
 install-agystatusline:
-    go install -ldflags "-X github.com/AgentDrasil/asgard/pkg/version.Version={{version}}" ./agystatusline/cmd/agystatusline
+    go install ./agystatusline/cmd/agystatusline
 
 # Install agent-validate binary
 install-agent-validate:
-    go install -ldflags "-X github.com/AgentDrasil/asgard/pkg/version.Version={{version}}" ./cmd/agent-validate
+    go install ./cmd/agent-validate
 
 # Install asgard-init binary
 install-asgard-init:
-    go install -ldflags "-X github.com/AgentDrasil/asgard/pkg/version.Version={{version}}" ./cmd/asgard-init
+    go install ./cmd/asgard-init
 
 # Compile protobuf and gRPC definitions
 compile-proto:
     PATH=$PATH:$(go env GOPATH)/bin protoc -I. --go_out=. --go_opt=paths=source_relative --go-grpc_out=. --go-grpc_opt=paths=source_relative fakebash/pb/fakebash.proto pkg/runnerpb/runner.proto
 
-# Docker tag form of the version (':' is not allowed in tags)
-image_version := replace(version, ":", "-")
+# Docker tag form of the commit version: UTC commit time and short commit (':' is not allowed in tags)
+image_version := `TZ=UTC git show -s --format=%cd --date=format-local:%Y-%m-%d-%H-%M-%S HEAD` + "-" + `git rev-parse --short=8 HEAD`
 
 # Build the backend Docker image
 build-image-backend:
-    docker build --target backend --build-arg ASGARD_VERSION={{version}} -t ghcr.io/agentdrasil/asgard-backend:main -t ghcr.io/agentdrasil/asgard-backend:{{image_version}} -f Dockerfile .
+    docker build --target backend -t ghcr.io/agentdrasil/asgard-backend:main -t ghcr.io/agentdrasil/asgard-backend:{{image_version}} -f Dockerfile .
 
 # Build the runner Docker image
 build-image-runner:
-    docker build --target runner --build-arg ASGARD_VERSION={{version}} -t ghcr.io/agentdrasil/asgard-runner:main -t ghcr.io/agentdrasil/asgard-runner:{{image_version}} -f Dockerfile .
+    docker build --target runner -t ghcr.io/agentdrasil/asgard-runner:main -t ghcr.io/agentdrasil/asgard-runner:{{image_version}} -f Dockerfile .
 
 # Build both Docker images
 build-image: build-image-backend build-image-runner

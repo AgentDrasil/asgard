@@ -10,26 +10,24 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  # Computed once so the backend and runner images of one push carry the same
-  # version (matrix legs start at different seconds).
+  # Computed once from the checked-out commit's UTC committer timestamp and short SHA.
   version:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
-      value: ${{ steps.version.outputs.value }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Compute build version
+      - name: Compute build version tag
         id: version
         run: |
-          version="$(date -u +%Y-%m-%d-%H-%M-%S):$(git rev-parse --short=8 HEAD)"
-          echo "value=${version}" >> "$GITHUB_OUTPUT"
+          commit_time="$(TZ=UTC git show -s --format=%cd --date=format-local:%Y-%m-%d-%H-%M-%S HEAD)"
+          short_sha="$(git rev-parse --short=8 HEAD)"
           # Docker tags cannot contain ':'
-          echo "tag=${version//:/-}" >> "$GITHUB_OUTPUT"
+          echo "tag=${commit_time}-${short_sha}" >> "$GITHUB_OUTPUT"
 
   build-and-push:
     needs: version
@@ -70,8 +68,6 @@ jobs:
           context: .
           file: Dockerfile
           target: ${{ matrix.target }}
-          build-args: |
-            ASGARD_VERSION=${{ needs.version.outputs.value }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

@@ -119,6 +119,8 @@ RUN pnpm run build
 # Stage 4: go-builder (dependencies and sources; shared by the per-image build stages)
 FROM golang:${GO_VERSION}-alpine AS go-builder
 
+RUN apk add --no-cache git && git config --global --add safe.directory /app
+
 WORKDIR /app
 
 COPY go.work go.work.sum* ./
@@ -137,7 +139,7 @@ COPY pkg/paths/go.mod ./pkg/paths/
 COPY pkg/pluginsdk/go.mod pkg/pluginsdk/go.sum* ./pkg/pluginsdk/
 COPY pkg/proxy/go.mod pkg/proxy/go.sum* ./pkg/proxy/
 COPY pkg/runnerpb/go.mod pkg/runnerpb/go.sum* ./pkg/runnerpb/
-COPY pkg/version/go.mod ./pkg/version/
+COPY pkg/version/go.mod pkg/version/go.sum* ./pkg/version/
 COPY pkg/workflowspec/go.mod pkg/workflowspec/go.sum* ./pkg/workflowspec/
 COPY plugins/notebook/go.mod plugins/notebook/go.sum* ./plugins/notebook/
 COPY runner/go.mod runner/go.sum* ./runner/
@@ -194,33 +196,30 @@ COPY plugins/ ./plugins/
 COPY cmd/ ./cmd/
 COPY runner/ ./runner/
 COPY simplest/ ./simplest/
+COPY .git/ ./.git/
 
 # Stage 4a: go-build-backend (only what the backend image ships)
 FROM go-builder AS go-build-backend
 
-ARG ASGARD_VERSION=dev
-
 RUN mkdir -p /app/bin && \
     for name in asgard asgard-init; do \
     echo "Building $name..."; \
-    go build -v -ldflags "-X github.com/AgentDrasil/asgard/pkg/version.Version=${ASGARD_VERSION}" -o "/app/bin/$name" "./cmd/$name"; \
+    go build -v -buildvcs=true -o "/app/bin/$name" "./cmd/$name"; \
     done
 
 # Stage 4b: go-build-runner (only what the runner image ships)
 FROM go-builder AS go-build-runner
 
-ARG ASGARD_VERSION=dev
-
 RUN mkdir -p /app/bin && \
     for name in ask-user call-peer find-peer subagent show-output asgard-merge; do \
     echo "Building $name..."; \
-    go build -v -ldflags "-X github.com/AgentDrasil/asgard/pkg/version.Version=${ASGARD_VERSION}" -o "/app/bin/$name" "./cmd/$name"; \
+    go build -v -buildvcs=true -o "/app/bin/$name" "./cmd/$name"; \
     done && \
-    go build -v -ldflags "-X github.com/AgentDrasil/asgard/pkg/version.Version=${ASGARD_VERSION}" -o /app/bin/aw ./agentwrapper/cmd/aw && \
-    go build -v -ldflags "-X github.com/AgentDrasil/asgard/pkg/version.Version=${ASGARD_VERSION}" -o /app/bin/fakebash ./fakebash/cmd/fakebash && \
-    go build -v -ldflags "-X github.com/AgentDrasil/asgard/pkg/version.Version=${ASGARD_VERSION}" -o /app/bin/fakebashd ./fakebash/cmd/fakebashd && \
-    go build -v -ldflags "-X github.com/AgentDrasil/asgard/pkg/version.Version=${ASGARD_VERSION}" -o /app/bin/agystatusline ./agystatusline/cmd/agystatusline && \
-    go build -v -ldflags "-X github.com/AgentDrasil/asgard/pkg/version.Version=${ASGARD_VERSION}" -o /app/bin/asgard-runner ./runner/cmd/asgard-runner
+    go build -v -buildvcs=true -o /app/bin/aw ./agentwrapper/cmd/aw && \
+    go build -v -buildvcs=true -o /app/bin/fakebash ./fakebash/cmd/fakebash && \
+    go build -v -buildvcs=true -o /app/bin/fakebashd ./fakebash/cmd/fakebashd && \
+    go build -v -buildvcs=true -o /app/bin/agystatusline ./agystatusline/cmd/agystatusline && \
+    go build -v -buildvcs=true -o /app/bin/asgard-runner ./runner/cmd/asgard-runner
 
 # Stage 5: runner
 # Runs on the machine that holds the chat directories and executes agents.

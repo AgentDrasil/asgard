@@ -6,6 +6,7 @@ require (
 	github.com/AgentDrasil/asgard/agentwrapper v0.0.0
 	github.com/AgentDrasil/asgard/pkg/agentspec v0.0.0
 	github.com/AgentDrasil/asgard/pkg/paths v0.0.0
+	github.com/AgentDrasil/asgard/pkg/version v0.0.0
 	github.com/AgentDrasil/asgard/pkg/workflowspec v0.0.0
 	github.com/elmhuangyu/configs v0.0.0-20261104153437-dcca3a415c69
 	github.com/getsops/sops/v3 v3.13.3
@@ -168,6 +169,7 @@ replace (
 	github.com/AgentDrasil/asgard/llms => ../../llms
 	github.com/AgentDrasil/asgard/pkg/agentspec => ../../pkg/agentspec
 	github.com/AgentDrasil/asgard/pkg/paths => ../../pkg/paths
+	github.com/AgentDrasil/asgard/pkg/version => ../../pkg/version
 	github.com/AgentDrasil/asgard/pkg/workflowspec => ../../pkg/workflowspec
 	github.com/AgentDrasil/asgard/simplest => ../../simplest
 )

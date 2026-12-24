@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/AgentDrasil/asgard/pkg/version"
 )
 
 // ANSI color codes for terminal highlights
@@ -102,6 +104,7 @@ func run(args []string) (err error) {
 		addNewRunnerFlag     = fs.Bool("add-new-runner", false, "Add a new runner to an existing deployment (interactive; optionally pass the runner name: --add-new-runner <name>)")
 		gcpSAKeyFlag         = fs.String("gcp-sa-key", "", "GCP Service Account JSON key file path for GCP KMS")
 		resumeFlag           = fs.Bool("resume", false, "Resume deployment setup from saved state")
+		versionFlag          = fs.Bool("version", false, "Print build version and exit")
 	)
 
 	var quotaProfileSpecs stringList
@@ -114,6 +117,11 @@ func run(args []string) (err error) {
 			return nil
 		}
 		return err
+	}
+
+	if *versionFlag || (fs.NArg() == 1 && fs.Arg(0) == "version") {
+		fmt.Println(version.Get())
+		return nil
 	}
 
 	explicitFlags := make(map[string]bool)

@@ -1433,3 +1433,22 @@ func TestAgentFatherUsesRequiredID(t *testing.T) {
 	assert.Contains(t, string(cfg), "\nid: agent_father\n", "the backend requires the root agent id agent_father")
 	assert.NoDirExists(t, filepath.Join(outDir, "etcd-tree", "agents", "agent-father"))
 }
+
+func TestVersionCommand(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{name: "subcommand", args: []string{"version"}},
+		{name: "flag", args: []string{"--version"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			require.NoError(t, run(tt.args))
+		})
+	}
+}

@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/AgentDrasil/asgard/llms v0.0.0
+	github.com/AgentDrasil/asgard/pkg/version v0.0.0
 	github.com/AgentDrasil/asgard/simplest v0.0.0
 	github.com/goccy/go-yaml v1.19.2
 	github.com/rs/zerolog v1.35.1
@@ -13,6 +14,8 @@ require (
 )
 
 replace github.com/AgentDrasil/asgard/llms => ../llms
+
+replace github.com/AgentDrasil/asgard/pkg/version => ../pkg/version
 
 replace github.com/AgentDrasil/asgard/simplest => ../simplest
 

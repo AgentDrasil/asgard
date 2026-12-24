@@ -334,7 +334,7 @@ docker run --security-opt seccomp=unconfined \
 
 See [examples/compose.prod.example.yaml](examples/compose.prod.example.yaml) for a backend plus runner compose file.
 
-Builds are stamped with a version `YYYY-MM-DD-HH-MM-SS:abc123ed` (UTC build time and short commit); Docker tags use `-` instead of `:`. Backend and runner versions are shown in the WebUI under Settings → Runners and returned by `GET /api/runners`; the runner also logs its version at startup (`asgard-runner starting`).
+Builds derive their version `YYYY-MM-DD-HH-MM-SS:abc123ed` from Go's embedded VCS build info (UTC commit time and short commit), falling back to `dev` when unavailable; Docker tags use `-` instead of `:`. Backend and runner versions are shown in the WebUI under Settings → Runners and returned by `GET /api/runners`; the runner also logs its version at startup (`asgard-runner starting`). Local CLIs (`aw`, `agystatusline`, `agent-validate`, `asgard-init`) support `version` and `--version`.
 
 ### Upgrading: `simplest` needs its own key
 
