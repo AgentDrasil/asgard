@@ -2,14 +2,21 @@ package auth
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha512"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1035,6 +1042,192 @@ func TestAuthenticate_ContextAndRoles(t *testing.T) {
 	assert.True(t, HasRole(req.Context(), "admin"))
 	assert.True(t, HasRole(req.Context(), "ai"))
 	assert.False(t, HasRole(req.Context(), "superuser"))
+}
+
+// ---------------------------------------------------------------------------
+// Discovery refresh / algorithm rotation
+// ---------------------------------------------------------------------------
+
+func signES384(t *testing.T, key *ecdsa.PrivateKey, kid string, claims map[string]any) string {
+	t.Helper()
+
+	header, err := json.Marshal(map[string]any{"alg": "ES384", "typ": "JWT", "kid": kid})
+	require.NoError(t, err)
+	payload, err := json.Marshal(claims)
+	require.NoError(t, err)
+
+	signingInput := base64.RawURLEncoding.EncodeToString(header) + "." +
+		base64.RawURLEncoding.EncodeToString(payload)
+
+	digest := sha512.Sum384([]byte(signingInput))
+	r, s, err := ecdsa.Sign(rand.Reader, key, digest[:])
+	require.NoError(t, err)
+
+	const coordSize = 48 // P-384
+	sig := make([]byte, coordSize*2)
+	r.FillBytes(sig[:coordSize])
+	s.FillBytes(sig[coordSize:])
+	return signingInput + "." + base64.RawURLEncoding.EncodeToString(sig)
+}
+
+func TestAuthenticate_RefreshesDiscoveryOnSigningAlgRotation(t *testing.T) {
+	t.Parallel()
+
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	ecKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+
+	rsaJWK := map[string]any{
+		"kty": "RSA",
+		"kid": authtest.Kid,
+		"use": "sig",
+		"alg": "RS256",
+		"n":   base64.RawURLEncoding.EncodeToString(rsaKey.N.Bytes()),
+		"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(rsaKey.E)).Bytes()),
+	}
+	ecBytes, err := ecKey.PublicKey.Bytes()
+	require.NoError(t, err)
+	require.Len(t, ecBytes, 1+48*2)
+	ecJWK := map[string]any{
+		"kty": "EC",
+		"kid": "ec-key-1",
+		"use": "sig",
+		"alg": "ES384",
+		"crv": "P-384",
+		"x":   base64.RawURLEncoding.EncodeToString(ecBytes[1 : 1+48]),
+		"y":   base64.RawURLEncoding.EncodeToString(ecBytes[1+48:]),
+	}
+
+	var (
+		mu             sync.Mutex
+		algs           []string
+		keys           = []map[string]any{rsaJWK}
+		discoveryCalls atomic.Int32
+		issuer         string
+	)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+		discoveryCalls.Add(1)
+		mu.Lock()
+		doc := map[string]any{
+			"issuer":                 issuer,
+			"authorization_endpoint": issuer + "/authorize",
+			"token_endpoint":         issuer + "/token",
+			"jwks_uri":               issuer + "/jwks",
+		}
+		if len(algs) > 0 {
+			doc["id_token_signing_alg_values_supported"] = algs
+		}
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(doc)
+	})
+	mux.HandleFunc("/jwks", func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		jwks := map[string]any{"keys": keys}
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(jwks)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	issuer = srv.URL
+
+	s, err := New(context.Background(), &Config{
+		Issuer:       issuer,
+		ClientID:     authtest.ClientID,
+		ClientSecret: "secret-1",
+	}, issuer)
+	require.NoError(t, err)
+	require.NotNil(t, s)
+	assert.Equal(t, int32(1), discoveryCalls.Load())
+
+	claims := map[string]any{
+		"iss": issuer,
+		"aud": authtest.ClientID,
+		"sub": "user-1",
+		"exp": time.Now().Add(time.Hour).Unix(),
+	}
+	rsToken := authtest.SignWithKey(t, rsaKey, claims)
+	rec := doRequest(s, http.MethodGet, "/api/agents", map[string]string{"Authorization": "Bearer " + rsToken})
+	assert.Equal(t, http.StatusOK, rec.Code)
+
+	// Rotate provider to ES384 (keeping RS256 as well).
+	mu.Lock()
+	algs = []string{"ES384", "RS256"}
+	keys = []map[string]any{rsaJWK, ecJWK}
+	mu.Unlock()
+
+	esToken := signES384(t, ecKey, "ec-key-1", claims)
+
+	// Within discoveryMinRefreshInterval, the failure must not re-hit discovery.
+	rec = doRequest(s, http.MethodGet, "/api/agents", map[string]string{"Authorization": "Bearer " + esToken})
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Equal(t, int32(1), discoveryCalls.Load())
+
+	// Past discoveryMinRefreshInterval, verification triggers a discovery
+	// refresh and the ES384 token succeeds without recreating Service.
+	s.providerMu.Lock()
+	s.providerAt = time.Now().Add(-discoveryMinRefreshInterval - time.Second)
+	s.providerMu.Unlock()
+
+	rec = doRequest(s, http.MethodGet, "/api/agents", map[string]string{"Authorization": "Bearer " + esToken})
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, int32(2), discoveryCalls.Load())
+}
+
+func TestAuthenticate_DiscoveryRefreshThrottled(t *testing.T) {
+	t.Parallel()
+
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	rsaJWK := map[string]any{
+		"kty": "RSA",
+		"kid": authtest.Kid,
+		"use": "sig",
+		"alg": "RS256",
+		"n":   base64.RawURLEncoding.EncodeToString(rsaKey.N.Bytes()),
+		"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(rsaKey.E)).Bytes()),
+	}
+
+	var (
+		discoveryCalls atomic.Int32
+		issuer         string
+	)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+		discoveryCalls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"issuer":                 issuer,
+			"authorization_endpoint": issuer + "/authorize",
+			"token_endpoint":         issuer + "/token",
+			"jwks_uri":               issuer + "/jwks",
+		})
+	})
+	mux.HandleFunc("/jwks", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]any{rsaJWK}})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	issuer = srv.URL
+
+	s, err := New(context.Background(), &Config{
+		Issuer:       issuer,
+		ClientID:     authtest.ClientID,
+		ClientSecret: "secret-1",
+	}, issuer)
+	require.NoError(t, err)
+	require.Equal(t, int32(1), discoveryCalls.Load())
+
+	for i := 0; i < 3; i++ {
+		rec := doRequest(s, http.MethodGet, "/api/agents", map[string]string{"Authorization": "Bearer not-a-jwt"})
+		assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	}
+	assert.Equal(t, int32(1), discoveryCalls.Load())
 }
 
 // htmlUnescape undoes the HTML escaping that html/template applies to the

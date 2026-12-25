@@ -50,6 +50,13 @@ const (
 	// provider is down, so an outage does not turn every request into a
 	// discovery call.
 	discoveryRetryInterval = 30 * time.Second
+	// discoveryTTL bounds how long a discovered OIDC document (including
+	// supported signing algorithms and JWKS URI) is cached before refreshing.
+	discoveryTTL = 1 * time.Hour
+	// discoveryMinRefreshInterval throttles on-demand discovery refreshes
+	// triggered by verification failures (e.g. during signing-algorithm
+	// rotation) so bogus tokens cannot trigger a discovery storm.
+	discoveryMinRefreshInterval = 30 * time.Second
 	// stateCookieName binds the pending state to the browser that started the
 	// login (login CSRF protection).
 	stateCookieName = "asgard_auth_state"
@@ -86,6 +93,7 @@ type Service struct {
 	// is temporarily unreachable.
 	providerMu    sync.Mutex
 	provider      *provider
+	providerAt    time.Time
 	providerErr   error
 	providerErrAt time.Time
 
@@ -175,20 +183,67 @@ func New(ctx context.Context, cfg *Config, baseURL string) (*Service, error) {
 // Enabled reports whether the service is active. A nil service is disabled.
 func (s *Service) Enabled() bool { return s != nil }
 
-// ensureProvider discovers the OIDC provider once and caches the result. While
-// the provider is unreachable the failure is cached for
+// ensureProvider discovers the OIDC provider and caches the result for
+// discoveryTTL. While the provider is unreachable the failure is cached for
 // discoveryRetryInterval so an outage does not cause a discovery storm.
 func (s *Service) ensureProvider(ctx context.Context) (*provider, error) {
 	s.providerMu.Lock()
 	defer s.providerMu.Unlock()
 
-	if s.provider != nil {
+	if s.provider != nil && (s.providerAt.IsZero() || time.Since(s.providerAt) < discoveryTTL) {
 		return s.provider, nil
 	}
 	if s.providerErr != nil && time.Since(s.providerErrAt) < discoveryRetryInterval {
+		if s.provider != nil {
+			return s.provider, nil
+		}
 		return nil, s.providerErr
 	}
 
+	p, err := s.discoverProviderLocked(ctx)
+	if err != nil {
+		if s.provider != nil {
+			log.Warn().Err(err).Str("issuer", s.cfg.Issuer).
+				Msg("auth: provider discovery refresh failed; continuing with cached metadata")
+			return s.provider, nil
+		}
+		return nil, err
+	}
+	return p, nil
+}
+
+// refreshProvider forces a throttled OIDC discovery refresh after a token
+// verification failure, so signing-algorithm rotation (e.g. RS256 -> ES384)
+// takes effect without restarting the backend.
+func (s *Service) refreshProvider(ctx context.Context, prev *provider) (*provider, bool) {
+	s.providerMu.Lock()
+	defer s.providerMu.Unlock()
+
+	if s.provider != nil && s.provider != prev {
+		return s.provider, true
+	}
+	if s.cfg == nil || s.cfg.Issuer == "" || s.providerAt.IsZero() {
+		return prev, false
+	}
+	if time.Since(s.providerAt) < discoveryMinRefreshInterval ||
+		(s.providerErr != nil && time.Since(s.providerErrAt) < discoveryRetryInterval) {
+		return prev, false
+	}
+
+	p, err := s.discoverProviderLocked(ctx)
+	if err != nil {
+		log.Warn().Err(err).Str("issuer", s.cfg.Issuer).
+			Msg("auth: provider discovery refresh failed")
+		return prev, false
+	}
+	return p, true
+}
+
+// discoverProviderLocked performs OIDC discovery and updates the cached
+// provider metadata. On failure it preserves any existing s.provider so active
+// sessions keep working during transient outages. The caller must hold
+// s.providerMu.
+func (s *Service) discoverProviderLocked(ctx context.Context) (*provider, error) {
 	discoveryCtx := oidc.ClientContext(ctx, s.httpClient)
 	p, err := oidc.NewProvider(discoveryCtx, s.cfg.Issuer)
 	if err != nil {
@@ -231,6 +286,7 @@ func (s *Service) ensureProvider(ctx context.Context) (*provider, error) {
 		oidcProvider: p,
 		jwksURL:      discovery.JWKSURL,
 	}
+	s.providerAt = time.Now()
 	s.providerErr = nil
 	return s.provider, nil
 }
@@ -308,15 +364,25 @@ func (s *Service) verifyToken(ctx context.Context, raw string) (tokenStatus, *Us
 			// Deterministic: the token is genuinely expired, no probe needed.
 			return tokenInvalid, nil, nil
 		}
-		// Ambiguous. A signature failure may mean the token is bogus, or that
-		// the JWKS could not be fetched because the provider is down. go-oidc
-		// wraps JWKS fetch failures so that errors.As/Is cannot distinguish
-		// them (the inner %w is dropped by an outer %v), so the provider is
-		// probed directly. Reachable => bad token (401); unreachable => 503.
-		if s.providerReachable() {
-			return tokenInvalid, nil, nil
+		// Refresh discovery metadata (throttled) in case the provider rotated
+		// its signing algorithm (e.g. RS256 -> ES384).
+		if refreshed, ok := s.refreshProvider(ctx, p); ok {
+			idToken, err = refreshed.verifier.Verify(ctx, raw)
 		}
-		return tokenInvalid, nil, fmt.Errorf("verify token: provider unreachable: %w", err)
+		if err != nil {
+			if errors.As(err, &expired) {
+				return tokenInvalid, nil, nil
+			}
+			// Ambiguous. A signature failure may mean the token is bogus, or that
+			// the JWKS could not be fetched because the provider is down. go-oidc
+			// wraps JWKS fetch failures so that errors.As/Is cannot distinguish
+			// them (the inner %w is dropped by an outer %v), so the provider is
+			// probed directly. Reachable => bad token (401); unreachable => 503.
+			if s.providerReachable() {
+				return tokenInvalid, nil, nil
+			}
+			return tokenInvalid, nil, fmt.Errorf("verify token: provider unreachable: %w", err)
+		}
 	}
 
 	requiredRole := s.cfg.RequiredRoleTrimmed()
