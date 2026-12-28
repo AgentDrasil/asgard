@@ -19,18 +19,18 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-web-links": "^0.12.0",
     "@xterm/xterm": "^6.0.0",
-    "chart.js": "^4.6.3",
-    "dompurify": "^3.5.1",
+    "chart.js": "^4.6.4",
+    "dompurify": "^3.5.2",
     "firebase": "^13.5.1",
     "fuse.js": "^7.5.0",
     "katex": "^0.19.1",
-    "marked": "^18.4.2",
+    "marked": "^18.4.4",
     "papaparse": "^5.7.2",
     "pele": "^1.13.0",
-    "shiki": "4.5.0",
+    "shiki": "4.8.2",
     "vue": "^3.5.48",
-    "vue-i18n": "^11.5.2",
-    "vue-router": "^5.7.6"
+    "vue-i18n": "^11.6.0",
+    "vue-router": "^5.7.7"
   },
   "devDependencies": {
     "@catppuccin/daisyui": "^2.1.1",
@@ -41,13 +41,13 @@
     "@vitejs/plugin-vue": "^6.1.2",
     "daisyui": "^5.8.3",
     "jsdom": "^31.3.0",
-    "oxfmt": "^0.83.0",
-    "oxlint": "^1.98.0",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^6.0.3",
-    "vite": "^8.4.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.4.3"
+    "vue-tsc": "^3.4.4"
   },
   "packageManager": "pnpm@12.30.1"
 }
